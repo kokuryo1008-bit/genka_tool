@@ -1,0 +1,666 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>原価計算ツール</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: sans-serif; background: #f5f5f5; color: #333; }
+
+    header { background: #e8603c; color: white; padding: 14px 20px; font-size: 17px; font-weight: bold; }
+
+    .tabs { display: flex; background: #fff; border-bottom: 2px solid #e8603c; }
+    .tab { flex: 1; padding: 10px 4px; text-align: center; cursor: pointer; font-size: 12px; color: #888; }
+    .tab.active { color: #e8603c; font-weight: bold; border-bottom: 3px solid #e8603c; }
+
+    .page { display: none; padding: 14px; }
+    .page.active { display: block; }
+
+    .card { background: #fff; border-radius: 8px; padding: 14px; margin-bottom: 14px; box-shadow: 0 1px 4px rgba(0,0,0,0.1); }
+    .card h2 { font-size: 14px; margin-bottom: 10px; color: #e8603c; }
+
+    label { display: block; font-size: 12px; color: #555; margin-bottom: 3px; margin-top: 9px; }
+    input, select { width: 100%; padding: 8px 10px; border: 1px solid #ddd; border-radius: 6px; font-size: 14px; }
+
+    .row { display: flex; gap: 8px; }
+    .row > * { flex: 1; }
+
+    button.btn { display: block; width: 100%; padding: 10px; background: #e8603c; color: white; border: none; border-radius: 6px; font-size: 14px; cursor: pointer; margin-top: 12px; }
+    button.btn:hover { background: #cf5030; }
+    button.btn-gray { background: #aaa; font-size: 13px; padding: 8px; margin-top: 8px; }
+    button.btn-gray:hover { background: #888; }
+
+    table { width: 100%; border-collapse: collapse; font-size: 12px; }
+    th { background: #f9f9f9; padding: 7px 5px; text-align: left; border-bottom: 2px solid #ddd; }
+    td { padding: 7px 5px; border-bottom: 1px solid #eee; vertical-align: middle; }
+    tr:last-child td { border-bottom: none; }
+
+    .badge { display: inline-block; padding: 2px 7px; border-radius: 20px; font-size: 11px; font-weight: bold; }
+    .badge-ok { background: #d4edda; color: #155724; }
+    .badge-warn { background: #fff3cd; color: #856404; }
+    .badge-ng { background: #f8d7da; color: #721c24; }
+
+    .del-btn { background: none; border: none; color: #ccc; cursor: pointer; font-size: 15px; padding: 0 3px; }
+    .del-btn:hover { color: #e00; }
+
+    .ingredient-row { display: flex; gap: 6px; align-items: flex-end; margin-bottom: 8px; background: #f9f9f9; padding: 8px; border-radius: 6px; }
+    .ingredient-row > div { flex: 1; }
+    .ingredient-row > div:last-child { flex: 0 0 auto; }
+
+    .empty { text-align: center; color: #aaa; padding: 20px; font-size: 13px; }
+
+    .summary-row { display: flex; justify-content: space-between; padding: 5px 0; border-bottom: 1px solid #eee; font-size: 13px; }
+    .summary-row:last-child { border: none; }
+    .summary-row.total { font-weight: bold; color: #e8603c; font-size: 14px; }
+
+    .sim-qty { width: 70px !important; text-align: right; }
+
+    .highlight-box { border-radius: 8px; padding: 12px; text-align: center; }
+    .highlight-box .num { font-size: 26px; font-weight: bold; }
+    .highlight-box .label { font-size: 11px; color: #888; margin-top: 3px; }
+
+    .two-col { display: flex; gap: 10px; }
+    .two-col > * { flex: 1; }
+
+    .profit-plus { color: #28a745; }
+    .profit-minus { color: #dc3545; }
+  </style>
+</head>
+<body>
+
+<header>🍳 原価計算ツール</header>
+
+<div class="tabs">
+  <div class="tab active" onclick="switchTab('ingredients')">🥦 食材</div>
+  <div class="tab" onclick="switchTab('menu')">🍽️ メニュー</div>
+  <div class="tab" onclick="switchTab('costs')">💴 経費</div>
+  <div class="tab" onclick="switchTab('analysis')">📊 分析</div>
+  <div class="tab" onclick="switchTab('howto')">❓ 使い方</div>
+</div>
+
+<!-- 食材登録 -->
+<div id="page-ingredients" class="page active">
+  <div class="card">
+    <h2>食材を登録する</h2>
+    <label>食材名</label>
+    <input type="text" id="ing-name" placeholder="例: 豚バラ肉">
+    <div class="row">
+      <div>
+        <label>購入量</label>
+        <input type="number" id="ing-amount" placeholder="例: 300">
+      </div>
+      <div>
+        <label>単位</label>
+        <select id="ing-unit">
+          <option value="g">g</option>
+          <option value="ml">ml</option>
+          <option value="個">個</option>
+          <option value="枚">枚</option>
+          <option value="本">本</option>
+          <option value="袋">袋</option>
+        </select>
+      </div>
+    </div>
+    <label>購入価格（円）</label>
+    <input type="number" id="ing-price" placeholder="例: 258">
+    <label>廃棄率（%）※使えない部分</label>
+    <input type="number" id="ing-waste" placeholder="例: 10（不要なら0）" value="0" min="0" max="99">
+    <button class="btn" onclick="addIngredient()">登録する</button>
+  </div>
+  <div class="card">
+    <h2>登録済み食材</h2>
+    <div id="ing-table-wrap"><div class="empty">まだ登録がありません</div></div>
+  </div>
+</div>
+
+<!-- メニュー登録 -->
+<div id="page-menu" class="page">
+  <div class="card">
+    <h2>メニューを登録する</h2>
+    <label>メニュー名</label>
+    <input type="text" id="menu-name" placeholder="例: 豚丼">
+    <label>販売価格（円）</label>
+    <input type="number" id="menu-price" placeholder="例: 800">
+    <label style="margin-top:12px;">使用食材</label>
+    <div id="menu-ingredients"></div>
+    <button class="btn btn-gray" onclick="addIngredientRow()">＋ 食材を追加</button>
+    <button class="btn" onclick="addMenu()">メニューを登録する</button>
+  </div>
+  <div class="card">
+    <h2>登録済みメニュー</h2>
+    <div id="menu-table-wrap"><div class="empty">まだ登録がありません</div></div>
+  </div>
+</div>
+
+<!-- 経費登録 -->
+<div id="page-costs" class="page">
+  <div class="card">
+    <h2>固定費を登録する</h2>
+    <label>費用名</label>
+    <input type="text" id="fc-name" placeholder="例: 出店料、駐車場代">
+    <label>金額（円）</label>
+    <input type="number" id="fc-amount" placeholder="例: 5000">
+    <label>周期</label>
+    <select id="fc-period">
+      <option value="monthly">月額（÷26日で1日換算）</option>
+      <option value="daily">日額（そのまま計上）</option>
+    </select>
+    <button class="btn" onclick="addFixedCost()">登録する</button>
+  </div>
+  <div class="card">
+    <h2>登録済み固定費</h2>
+    <div id="fc-table-wrap"><div class="empty">まだ登録がありません</div></div>
+    <div id="fc-summary"></div>
+  </div>
+
+  <div class="card">
+    <h2>人件費・自分の給料</h2>
+    <div class="row">
+      <div>
+        <label>時給（円）</label>
+        <input type="number" id="labor-wage" placeholder="例: 1000">
+      </div>
+      <div>
+        <label>1日の営業時間（h）</label>
+        <input type="number" id="labor-hours" placeholder="例: 8">
+      </div>
+    </div>
+    <button class="btn" onclick="saveLabor()">保存する</button>
+    <div id="labor-summary"></div>
+  </div>
+</div>
+
+<!-- 分析 -->
+<div id="page-analysis" class="page">
+  <div class="card">
+    <h2>原価率グラフ</h2>
+    <p style="font-size:11px;color:#aaa;margin-bottom:10px;">目安: 🟢 30%以下 / 🟡 30〜40% / 🔴 40%超え</p>
+    <canvas id="costChart" style="width:100%;max-height:240px;"></canvas>
+  </div>
+
+  <div class="card">
+    <h2>損益分岐点</h2>
+    <p style="font-size:11px;color:#aaa;margin-bottom:10px;">各メニューだけで黒字にするために必要な1日の販売数</p>
+    <div id="breakeven-wrap"><div class="empty">メニューと経費を登録してください</div></div>
+  </div>
+
+  <div class="card">
+    <h2>値上げシミュレーター</h2>
+    <label>メニューを選ぶ</label>
+    <select id="sim-menu" onchange="runSim()">
+      <option value="">選択してください</option>
+    </select>
+    <label>新しい販売価格（円）</label>
+    <input type="number" id="sim-price" placeholder="例: 900" oninput="runSim()">
+    <div id="sim-result" style="margin-top:10px;"></div>
+  </div>
+
+  <div class="card">
+    <h2>📅 今日の売上シミュレーター</h2>
+    <p style="font-size:11px;color:#aaa;margin-bottom:10px;">今日売れた数を入力して利益を確認</p>
+    <div id="daily-sim-inputs"></div>
+    <button class="btn" onclick="calcDailySim()">計算する</button>
+    <div id="daily-sim-result" style="margin-top:12px;"></div>
+  </div>
+</div>
+
+<!-- 使い方 -->
+<div id="page-howto" class="page">
+
+  <div class="card">
+    <h2>🚀 基本の使い方（3ステップ）</h2>
+    <div style="margin-top:8px;">
+      <div style="display:flex;gap:10px;align-items:flex-start;margin-bottom:14px;">
+        <div style="background:#e8603c;color:white;border-radius:50%;width:26px;height:26px;display:flex;align-items:center;justify-content:center;font-weight:bold;flex-shrink:0;">1</div>
+        <div>
+          <div style="font-weight:bold;font-size:13px;">🥦 食材タブで食材を登録する</div>
+          <div style="font-size:12px;color:#666;margin-top:3px;">食材名・購入量・購入価格・廃棄率を入力。<br>例）豚バラ肉 300g ¥258 廃棄率0%</div>
+        </div>
+      </div>
+      <div style="display:flex;gap:10px;align-items:flex-start;margin-bottom:14px;">
+        <div style="background:#e8603c;color:white;border-radius:50%;width:26px;height:26px;display:flex;align-items:center;justify-content:center;font-weight:bold;flex-shrink:0;">2</div>
+        <div>
+          <div style="font-weight:bold;font-size:13px;">🍽️ メニュータブでメニューを登録する</div>
+          <div style="font-size:12px;color:#666;margin-top:3px;">メニュー名・販売価格を入力し、使う食材と量を追加。<br>例）豚丼 ¥800 ／ 豚バラ肉150g＋ご飯200g…</div>
+        </div>
+      </div>
+      <div style="display:flex;gap:10px;align-items:flex-start;">
+        <div style="background:#e8603c;color:white;border-radius:50%;width:26px;height:26px;display:flex;align-items:center;justify-content:center;font-weight:bold;flex-shrink:0;">3</div>
+        <div>
+          <div style="font-weight:bold;font-size:13px;">💴 経費タブで固定費・人件費を登録する</div>
+          <div style="font-size:12px;color:#666;margin-top:3px;">出店料・ガス代などの固定費と、時給×営業時間を入力。<br>例）出店料 ¥5,000（月額）、時給¥1,000 × 8時間</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>🥦 食材タブの説明</h2>
+    <table>
+      <tr><th style="width:30%;">項目</th><th>説明</th></tr>
+      <tr><td>食材名</td><td>豚バラ肉、キャベツなど自由に入力</td></tr>
+      <tr><td>購入量</td><td>1パックあたりの量（g/ml/個など）</td></tr>
+      <tr><td>購入価格</td><td>そのパックの値段（円）</td></tr>
+      <tr><td>廃棄率</td><td>捨てる部分の割合（%）<br><span style="font-size:11px;color:#aaa;">例：キャベツの芯や皮を10%捨てるなら「10」。実際の単価に自動反映されます。不要なら0。</span></td></tr>
+    </table>
+  </div>
+
+  <div class="card">
+    <h2>🍽️ メニュータブの説明</h2>
+    <table>
+      <tr><th style="width:30%;">項目</th><th>説明</th></tr>
+      <tr><td>メニュー名</td><td>豚丼、唐揚げ弁当など</td></tr>
+      <tr><td>販売価格</td><td>お客さんに売る値段（円）</td></tr>
+      <tr><td>使用食材</td><td>「＋食材を追加」で食材と使用量を入力<br><span style="font-size:11px;color:#aaa;">食材タブで登録した食材が選べます</span></td></tr>
+    </table>
+    <div style="margin-top:10px;background:#fff3cd;border-radius:6px;padding:10px;font-size:12px;">
+      💡 <strong>原価率の目安</strong><br>
+      飲食業では原価率30%以下が理想です。<br>
+      🟢 30%以下 → 良好　🟡 30〜40% → 注意　🔴 40%超え → 要見直し
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>💴 経費タブの説明</h2>
+    <table>
+      <tr><th style="width:30%;">項目</th><th>説明</th></tr>
+      <tr><td>固定費</td><td>売上に関係なく毎月/毎日かかる費用<br><span style="font-size:11px;color:#aaa;">例：出店料、駐車場代、プロパンガス代、車両維持費、保険料</span></td></tr>
+      <tr><td>月額/日額</td><td>月額を選ぶと自動で÷26して1日換算します</td></tr>
+      <tr><td>人件費</td><td>時給×営業時間で1日の人件費を計算<br><span style="font-size:11px;color:#aaa;">自分の給料も含めて入力するのがおすすめです</span></td></tr>
+    </table>
+  </div>
+
+  <div class="card">
+    <h2>📊 分析タブの説明</h2>
+    <table>
+      <tr><th style="width:35%;">機能</th><th>説明</th></tr>
+      <tr><td>原価率グラフ</td><td>メニューごとの原価率を棒グラフで確認。赤い点線が目標の30%ライン</td></tr>
+      <tr><td>損益分岐点</td><td>「今日最低○個売れば黒字」を自動計算。経費タブに登録が必要</td></tr>
+      <tr><td>値上げシミュレーター</td><td>新しい値段を入力すると原価率と利益の変化を表示。値上げの判断材料に</td></tr>
+      <tr><td>今日の売上シミュレーター</td><td>今日売れた数を入力 → 手元の利益（黒字/赤字）を確認</td></tr>
+    </table>
+  </div>
+
+  <div class="card">
+    <h2>💾 データについて</h2>
+    <p style="font-size:13px;color:#555;line-height:1.7;">
+      入力したデータはブラウザに自動保存されます。次回開いても消えません。<br>
+      ただし<strong>ブラウザのキャッシュを削除すると消えます</strong>のでご注意ください。<br><br>
+      別のパソコンで使う場合は、このHTMLファイルをコピーして開くだけでOKです。ただしデータは各ブラウザ別に保存されるため、引き継ぎはできません。
+    </p>
+  </div>
+
+</div>
+
+<script>
+  let ingredients = JSON.parse(localStorage.getItem('ingredients') || '[]');
+  let menus = JSON.parse(localStorage.getItem('menus') || '[]');
+  let fixedCosts = JSON.parse(localStorage.getItem('fixedCosts') || '[]');
+  let labor = JSON.parse(localStorage.getItem('labor') || '{"hourlyWage":0,"hoursPerDay":0}');
+
+  function save() {
+    localStorage.setItem('ingredients', JSON.stringify(ingredients));
+    localStorage.setItem('menus', JSON.stringify(menus));
+    localStorage.setItem('fixedCosts', JSON.stringify(fixedCosts));
+    localStorage.setItem('labor', JSON.stringify(labor));
+  }
+
+  function switchTab(name) {
+    const names = ['ingredients','menu','costs','analysis','howto'];
+    document.querySelectorAll('.tab').forEach((t, i) => t.classList.toggle('active', names[i] === name));
+    document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+    document.getElementById('page-' + name).classList.add('active');
+    if (name === 'menu') renderMenuIngredientSelects();
+    if (name === 'costs') { renderFixedCosts(); renderLaborSummary(); }
+    if (name === 'analysis') renderAnalysis();
+  }
+
+  // ---- 食材 ----
+  function effectiveUnitPrice(ing) {
+    const usable = ing.amount * (1 - (ing.wasteRate || 0) / 100);
+    return usable > 0 ? ing.price / usable : 0;
+  }
+
+  function addIngredient() {
+    const name = document.getElementById('ing-name').value.trim();
+    const amount = parseFloat(document.getElementById('ing-amount').value);
+    const unit = document.getElementById('ing-unit').value;
+    const price = parseFloat(document.getElementById('ing-price').value);
+    const wasteRate = parseFloat(document.getElementById('ing-waste').value) || 0;
+    if (!name || !amount || !price) { alert('食材名・購入量・購入価格を入力してください'); return; }
+    const ing = { id: Date.now(), name, amount, unit, price, wasteRate };
+    ing.unitPrice = effectiveUnitPrice(ing);
+    ingredients.push(ing);
+    save();
+    renderIngredients();
+    ['ing-name','ing-amount','ing-price'].forEach(id => document.getElementById(id).value = '');
+    document.getElementById('ing-waste').value = '0';
+  }
+
+  function deleteIngredient(id) {
+    if (!confirm('削除しますか？')) return;
+    ingredients = ingredients.filter(i => i.id !== id);
+    save(); renderIngredients();
+  }
+
+  function renderIngredients() {
+    const wrap = document.getElementById('ing-table-wrap');
+    if (!ingredients.length) { wrap.innerHTML = '<div class="empty">まだ登録がありません</div>'; return; }
+    wrap.innerHTML = `<table>
+      <tr><th>食材</th><th>購入量</th><th>購入価格</th><th>廃棄率</th><th>実単価</th><th></th></tr>
+      ${ingredients.map(i => `<tr>
+        <td>${i.name}</td>
+        <td>${i.amount}${i.unit}</td>
+        <td>¥${i.price}</td>
+        <td>${i.wasteRate || 0}%</td>
+        <td>¥${effectiveUnitPrice(i).toFixed(2)}/${i.unit}</td>
+        <td><button class="del-btn" onclick="deleteIngredient(${i.id})">✕</button></td>
+      </tr>`).join('')}
+    </table>`;
+  }
+
+  // ---- メニュー ----
+  function addIngredientRow() {
+    const container = document.getElementById('menu-ingredients');
+    const row = document.createElement('div');
+    row.className = 'ingredient-row';
+    row.innerHTML = `
+      <div><label style="font-size:11px;">食材</label>
+        <select class="ing-select"><option value="">選択</option>
+          ${ingredients.map(i => `<option value="${i.id}">${i.name}</option>`).join('')}
+        </select></div>
+      <div><label style="font-size:11px;">使用量</label>
+        <input type="number" class="ing-qty" placeholder="量"></div>
+      <div><button class="del-btn" onclick="this.parentElement.parentElement.remove()" style="margin-bottom:2px;">✕</button></div>`;
+    container.appendChild(row);
+  }
+
+  function renderMenuIngredientSelects() {
+    document.querySelectorAll('.ing-select').forEach(sel => {
+      const cur = sel.value;
+      sel.innerHTML = '<option value="">選択</option>' +
+        ingredients.map(i => `<option value="${i.id}" ${i.id == cur ? 'selected':''}>${i.name}</option>`).join('');
+    });
+  }
+
+  function addMenu() {
+    const name = document.getElementById('menu-name').value.trim();
+    const price = parseFloat(document.getElementById('menu-price').value);
+    if (!name || !price) { alert('メニュー名と販売価格を入力してください'); return; }
+    const rows = document.querySelectorAll('.ingredient-row');
+    const used = [];
+    for (const row of rows) {
+      const id = parseInt(row.querySelector('.ing-select').value);
+      const qty = parseFloat(row.querySelector('.ing-qty').value);
+      if (!id || !qty) continue;
+      used.push({ id, qty });
+    }
+    if (!used.length) { alert('食材を1つ以上追加してください'); return; }
+    menus.push({ id: Date.now(), name, price, ingredients: used });
+    save(); renderMenuList();
+    document.getElementById('menu-name').value = '';
+    document.getElementById('menu-price').value = '';
+    document.getElementById('menu-ingredients').innerHTML = '';
+  }
+
+  function deleteMenu(id) {
+    if (!confirm('削除しますか？')) return;
+    menus = menus.filter(m => m.id !== id);
+    save(); renderMenuList();
+  }
+
+  function calcCost(menu) {
+    return menu.ingredients.reduce((sum, u) => {
+      const ing = ingredients.find(i => i.id === u.id);
+      return sum + (ing ? effectiveUnitPrice(ing) * u.qty : 0);
+    }, 0);
+  }
+
+  function renderMenuList() {
+    const wrap = document.getElementById('menu-table-wrap');
+    if (!menus.length) { wrap.innerHTML = '<div class="empty">まだ登録がありません</div>'; return; }
+    wrap.innerHTML = `<table>
+      <tr><th>メニュー</th><th>販売価格</th><th>原価</th><th>原価率</th><th></th></tr>
+      ${menus.map(m => {
+        const cost = calcCost(m);
+        const rate = (cost / m.price * 100).toFixed(1);
+        return `<tr>
+          <td>${m.name}</td><td>¥${m.price}</td>
+          <td>¥${cost.toFixed(0)}</td><td>${rate}%</td>
+          <td><button class="del-btn" onclick="deleteMenu(${m.id})">✕</button></td>
+        </tr>`;
+      }).join('')}
+    </table>`;
+  }
+
+  // ---- 固定費 ----
+  function addFixedCost() {
+    const name = document.getElementById('fc-name').value.trim();
+    const amount = parseFloat(document.getElementById('fc-amount').value);
+    const period = document.getElementById('fc-period').value;
+    if (!name || !amount) { alert('費用名と金額を入力してください'); return; }
+    fixedCosts.push({ id: Date.now(), name, amount, period });
+    save(); renderFixedCosts();
+    document.getElementById('fc-name').value = '';
+    document.getElementById('fc-amount').value = '';
+  }
+
+  function deleteFixedCost(id) {
+    if (!confirm('削除しますか？')) return;
+    fixedCosts = fixedCosts.filter(f => f.id !== id);
+    save(); renderFixedCosts();
+  }
+
+  function dailyFixedTotal() {
+    const fc = fixedCosts.reduce((sum, f) => sum + (f.period === 'monthly' ? f.amount / 26 : f.amount), 0);
+    const lab = (labor.hourlyWage || 0) * (labor.hoursPerDay || 0);
+    return fc + lab;
+  }
+
+  function renderFixedCosts() {
+    const wrap = document.getElementById('fc-table-wrap');
+    if (!fixedCosts.length) { wrap.innerHTML = '<div class="empty">まだ登録がありません</div>'; document.getElementById('fc-summary').innerHTML=''; return; }
+    wrap.innerHTML = `<table>
+      <tr><th>費用名</th><th>金額</th><th>周期</th><th>1日換算</th><th></th></tr>
+      ${fixedCosts.map(f => {
+        const daily = f.period === 'monthly' ? f.amount / 26 : f.amount;
+        return `<tr>
+          <td>${f.name}</td><td>¥${f.amount.toLocaleString()}</td>
+          <td>${f.period === 'monthly' ? '月額' : '日額'}</td>
+          <td>¥${daily.toFixed(0)}</td>
+          <td><button class="del-btn" onclick="deleteFixedCost(${f.id})">✕</button></td>
+        </tr>`;
+      }).join('')}
+    </table>`;
+    const total = fixedCosts.reduce((s, f) => s + (f.period === 'monthly' ? f.amount/26 : f.amount), 0);
+    document.getElementById('fc-summary').innerHTML = `
+      <div class="summary-row total" style="margin-top:8px;"><span>固定費 合計（1日）</span><span>¥${total.toFixed(0)}</span></div>`;
+  }
+
+  function saveLabor() {
+    labor.hourlyWage = parseFloat(document.getElementById('labor-wage').value) || 0;
+    labor.hoursPerDay = parseFloat(document.getElementById('labor-hours').value) || 0;
+    save(); renderLaborSummary();
+  }
+
+  function renderLaborSummary() {
+    document.getElementById('labor-wage').value = labor.hourlyWage || '';
+    document.getElementById('labor-hours').value = labor.hoursPerDay || '';
+    const daily = (labor.hourlyWage || 0) * (labor.hoursPerDay || 0);
+    document.getElementById('labor-summary').innerHTML = daily > 0
+      ? `<div class="summary-row total" style="margin-top:10px;"><span>人件費（1日）</span><span>¥${daily.toLocaleString()}</span></div>`
+      : '';
+  }
+
+  // ---- 分析 ----
+  let chartInstance = null;
+
+  function renderAnalysis() {
+    renderChart();
+    renderBreakeven();
+    updateSimMenu();
+    renderDailySimInputs();
+  }
+
+  function renderChart() {
+    const ctx = document.getElementById('costChart').getContext('2d');
+    if (chartInstance) { chartInstance.destroy(); chartInstance = null; }
+    if (!menus.length) return;
+
+    const data = menus.map(m => ({ name: m.name, rate: calcCost(m) / m.price * 100 }));
+    const colors = data.map(d => d.rate <= 30 ? 'rgba(40,167,69,0.75)' : d.rate <= 40 ? 'rgba(255,193,7,0.85)' : 'rgba(220,53,69,0.75)');
+
+    chartInstance = new Chart(ctx, {
+      type: 'bar',
+      data: {
+        labels: data.map(d => d.name),
+        datasets: [{ label: '原価率(%)', data: data.map(d => parseFloat(d.rate.toFixed(1))), backgroundColor: colors, borderRadius: 6 }]
+      },
+      options: {
+        responsive: true,
+        plugins: { legend: { display: false }, tooltip: { callbacks: { label: c => `原価率: ${c.parsed.y}%` } } },
+        scales: { y: { beginAtZero: true, max: Math.max(60, ...data.map(d => Math.ceil(d.rate/10)*10+10)), ticks: { callback: v => v+'%' } } }
+      },
+      plugins: [{
+        id: 'targetLine',
+        afterDraw(chart) {
+          const { ctx, chartArea: { left, right }, scales: { y } } = chart;
+          const yPos = y.getPixelForValue(30);
+          ctx.save();
+          ctx.beginPath(); ctx.moveTo(left, yPos); ctx.lineTo(right, yPos);
+          ctx.strokeStyle = '#e8603c'; ctx.lineWidth = 2; ctx.setLineDash([5,4]); ctx.stroke();
+          ctx.fillStyle = '#e8603c'; ctx.font = '11px sans-serif';
+          ctx.fillText('目標30%', right - 52, yPos - 4);
+          ctx.restore();
+        }
+      }]
+    });
+  }
+
+  function renderBreakeven() {
+    const wrap = document.getElementById('breakeven-wrap');
+    const daily = dailyFixedTotal();
+    if (!menus.length || daily === 0) {
+      wrap.innerHTML = '<div class="empty">メニューと経費（固定費・人件費）を登録してください</div>'; return;
+    }
+    wrap.innerHTML = `
+      <div class="summary-row" style="font-size:12px;margin-bottom:10px;">
+        <span>1日の経費合計（固定費＋人件費）</span><span style="font-weight:bold;">¥${daily.toFixed(0)}</span>
+      </div>` +
+      menus.map(m => {
+        const cost = calcCost(m);
+        const margin = m.price - cost;
+        if (margin <= 0) return `<div style="background:#f8d7da;border-radius:6px;padding:10px;margin-bottom:8px;font-size:13px;">
+          <strong>${m.name}</strong>：原価が販売価格を超えています。価格を見直してください。</div>`;
+        const be = Math.ceil(daily / margin);
+        return `<div style="background:#f9f9f9;border-radius:6px;padding:10px;margin-bottom:8px;">
+          <div style="font-weight:bold;margin-bottom:6px;">${m.name}</div>
+          <div class="two-col">
+            <div class="highlight-box" style="background:#fff;border:1px solid #eee;">
+              <div class="num" style="color:#e8603c;">${be}個</div>
+              <div class="label">損益分岐点（最低販売数）</div>
+            </div>
+            <div class="highlight-box" style="background:#fff;border:1px solid #eee;">
+              <div class="num" style="color:#333;">¥${margin.toFixed(0)}</div>
+              <div class="label">1個あたりの粗利</div>
+            </div>
+          </div>
+        </div>`;
+      }).join('');
+  }
+
+  function updateSimMenu() {
+    const sel = document.getElementById('sim-menu');
+    const cur = sel.value;
+    sel.innerHTML = '<option value="">選択してください</option>' +
+      menus.map(m => `<option value="${m.id}" ${m.id==cur?'selected':''}>${m.name}</option>`).join('');
+    runSim();
+  }
+
+  function runSim() {
+    const id = parseInt(document.getElementById('sim-menu').value);
+    const newPrice = parseFloat(document.getElementById('sim-price').value);
+    const result = document.getElementById('sim-result');
+    if (!id) { result.innerHTML = ''; return; }
+    const menu = menus.find(m => m.id === id);
+    if (!menu) { result.innerHTML = ''; return; }
+    const cost = calcCost(menu);
+    const curRate = cost / menu.price * 100;
+    if (!newPrice || newPrice <= 0) {
+      result.innerHTML = `<div style="background:#f9f9f9;border-radius:8px;padding:10px;font-size:13px;">
+        <div class="summary-row"><span>現在の販売価格</span><span>¥${menu.price}</span></div>
+        <div class="summary-row"><span>原価</span><span>¥${cost.toFixed(0)}</span></div>
+        <div class="summary-row"><span>現在の原価率</span><span>${curRate.toFixed(1)}%</span></div>
+        <p style="font-size:11px;color:#aaa;margin-top:6px;">新しい価格を入力すると比較できます</p></div>`; return;
+    }
+    const newRate = cost / newPrice * 100;
+    const color = newRate <= 30 ? '#28a745' : newRate <= 40 ? '#856404' : '#dc3545';
+    result.innerHTML = `<div style="background:#f9f9f9;border-radius:8px;padding:10px;">
+      <div style="display:flex;gap:8px;margin-bottom:8px;">
+        <div style="flex:1;background:#fff;border-radius:6px;padding:8px;text-align:center;border:1px solid #eee;">
+          <div style="font-size:11px;color:#999;">現在</div>
+          <div style="font-size:18px;font-weight:bold;">¥${menu.price}</div>
+          <div style="font-size:13px;">${curRate.toFixed(1)}%</div>
+          <div style="font-size:11px;color:#999;">利益 ¥${(menu.price-cost).toFixed(0)}</div>
+        </div>
+        <div style="display:flex;align-items:center;color:#ccc;font-size:20px;">→</div>
+        <div style="flex:1;background:#fff;border-radius:6px;padding:8px;text-align:center;border:2px solid ${color};">
+          <div style="font-size:11px;color:#999;">値上げ後</div>
+          <div style="font-size:18px;font-weight:bold;color:${color};">¥${newPrice}</div>
+          <div style="font-size:13px;color:${color};font-weight:bold;">${newRate.toFixed(1)}%</div>
+          <div style="font-size:11px;color:#999;">利益 ¥${(newPrice-cost).toFixed(0)}</div>
+        </div>
+      </div>
+      <div style="text-align:center;font-size:13px;color:${color};font-weight:bold;">
+        原価率 ${(newRate-curRate)>0?'+':''}${(newRate-curRate).toFixed(1)}% ／ 利益 ${(newPrice-menu.price)>=0?'+':''}¥${(newPrice-menu.price).toFixed(0)}
+      </div>
+    </div>`;
+  }
+
+  function renderDailySimInputs() {
+    const wrap = document.getElementById('daily-sim-inputs');
+    if (!menus.length) { wrap.innerHTML = '<div class="empty">メニューを登録してください</div>'; return; }
+    wrap.innerHTML = menus.map(m => `
+      <div style="display:flex;align-items:center;gap:10px;margin-bottom:8px;">
+        <span style="flex:1;font-size:13px;">${m.name}<br><span style="font-size:11px;color:#aaa;">¥${m.price}／原価¥${calcCost(m).toFixed(0)}</span></span>
+        <input type="number" class="sim-qty" id="dsim-${m.id}" placeholder="0" min="0" style="width:70px;">
+        <span style="font-size:13px;color:#aaa;">個</span>
+      </div>`).join('');
+  }
+
+  function calcDailySim() {
+    let totalRevenue = 0, totalFoodCost = 0;
+    menus.forEach(m => {
+      const qty = parseFloat(document.getElementById('dsim-' + m.id)?.value) || 0;
+      const cost = calcCost(m);
+      totalRevenue += m.price * qty;
+      totalFoodCost += cost * qty;
+    });
+    const daily = dailyFixedTotal();
+    const grossProfit = totalRevenue - totalFoodCost;
+    const netProfit = grossProfit - daily;
+    const isPlus = netProfit >= 0;
+
+    document.getElementById('daily-sim-result').innerHTML = `
+      <div style="background:#f9f9f9;border-radius:8px;padding:12px;">
+        <div class="summary-row"><span>売上合計</span><span>¥${totalRevenue.toLocaleString()}</span></div>
+        <div class="summary-row"><span>食材原価合計</span><span>¥${totalFoodCost.toFixed(0)}</span></div>
+        <div class="summary-row"><span>粗利（売上－食材原価）</span><span>¥${grossProfit.toFixed(0)}</span></div>
+        <div class="summary-row"><span>経費（固定費＋人件費）</span><span>¥${daily.toFixed(0)}</span></div>
+        <div style="margin-top:12px;background:${isPlus?'#d4edda':'#f8d7da'};border-radius:8px;padding:12px;text-align:center;">
+          <div style="font-size:12px;color:#555;margin-bottom:4px;">今日の手元利益</div>
+          <div style="font-size:28px;font-weight:bold;color:${isPlus?'#28a745':'#dc3545'};">${isPlus?'+':''}¥${netProfit.toFixed(0)}</div>
+          <div style="font-size:12px;color:#555;margin-top:4px;">${isPlus?'🟢 黒字！':'🔴 赤字です。販売数を増やすか費用を見直しましょう'}</div>
+        </div>
+        ${totalRevenue > 0 ? `<div class="summary-row" style="margin-top:8px;"><span>実質原価率（全体）</span><span>${(totalFoodCost/totalRevenue*100).toFixed(1)}%</span></div>` : ''}
+      </div>`;
+  }
+
+  renderIngredients();
+  renderMenuList();
+  renderLaborSummary();
+</script>
+</body>
+</html>
